@@ -1,0 +1,74 @@
+name: Deploy (Reusable)
+
+on:
+  workflow_call:
+    inputs:
+      zone:
+        type: string
+        default: "ZP01"
+      kamal_vars:
+        type: string
+        default: ""
+        description: "Key=value pairs for container env vars (one per line)"
+    secrets:
+      CLOUDSTACK_API_KEY:
+        required: true
+      CLOUDSTACK_SECRET_KEY:
+        required: true
+      SSH_PRIVATE_KEY:
+        required: true
+      KAMAL_SECRETS:
+        required: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Show inputs
+        run: |
+          echo "Zone: ${{ inputs.zone }}"
+          echo ""
+          echo "=== KAMAL_VARS ==="
+          echo "$KAMAL_VARS"
+
+          echo ""
+          echo "=== Parsing KAMAL_VARS ==="
+          while IFS='=' read -r key value; do
+            [ -z "$key" ] && continue
+            echo "  var: $key = $value"
+          done <<< "$KAMAL_VARS"
+        env:
+          KAMAL_VARS: ${{ inputs.kamal_vars }}
+
+      - name: Verify secrets are present
+        run: |
+          echo "=== Checking secrets ==="
+          check_secret() {
+            local name="$1" val="$2"
+            if [ -n "$val" ]; then
+              echo "  $name: present (${#val} chars)"
+            else
+              echo "  $name: MISSING"
+            fi
+          }
+          check_secret "CLOUDSTACK_API_KEY" "$CLOUDSTACK_API_KEY"
+          check_secret "CLOUDSTACK_SECRET_KEY" "$CLOUDSTACK_SECRET_KEY"
+          check_secret "SSH_PRIVATE_KEY" "$SSH_PRIVATE_KEY"
+
+          echo ""
+          echo "=== KAMAL_SECRETS ==="
+          if [ -n "$KAMAL_SECRETS" ]; then
+            echo "  present (${#KAMAL_SECRETS} chars)"
+            echo "  Parsing key=value pairs:"
+            while IFS='=' read -r key value; do
+              [ -z "$key" ] && continue
+              echo "    secret: $key (${#value} chars)"
+            done <<< "$KAMAL_SECRETS"
+          else
+            echo "  MISSING or empty"
+          fi
+        env:
+          CLOUDSTACK_API_KEY: ${{ secrets.CLOUDSTACK_API_KEY }}
+          CLOUDSTACK_SECRET_KEY: ${{ secrets.CLOUDSTACK_SECRET_KEY }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          KAMAL_SECRETS: ${{ secrets.KAMAL_SECRETS }}
